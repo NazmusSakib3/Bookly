@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum ConversationStatus {
+  BOT
+  HUMAN
+  CLOSED
+}
+
+enum ChannelType {
+  WEBCHAT
+  WHATSAPP
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  STAFF
+  SYSTEM
+}
+
+enum HandoffStatus {
+  OPEN
+  RESOLVED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("ADMIN")
+  createdAt    DateTime @default(now())
+}
+
+model Business {
+  id            String         @id @default(cuid())
+  name          String
+  timezone      String         @default("Asia/Dhaka")
+  description   String?
+  address       String?
+  phone         String?
+  staff         Staff[]
+  services      Service[]
+  bookings      Booking[]
+  conversations Conversation[]
+  createdAt     DateTime       @default(now())
+}
+
+model Staff {
+  id           String    @id @default(cuid())
+  businessId   String
+  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  roleTitle    String?
+  workingHours Json
+  active       Boolean   @default(true)
+  bookings     Booking[]
+  handoffs     Handoff[]
+  createdAt    DateTime  @default(now())
+}
+
+model Service {
+  id          String    @id @default(cuid())
+  businessId  String
+  business    Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  durationMin Int
+  priceCents  Int
+  active      Boolean   @default(true)
+  bookings    Booking[]
+  createdAt   DateTime  @default(now())
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  businessId     String
+  business       Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  serviceId      String
+  service        Service       @relation(fields: [serviceId], references: [id])
+  staffId        String
+  staff          Staff         @relation(fields: [staffId], references: [id])
+  customerName   String
+  customerPhone  String
+  startsAt       DateTime
+  endsAt         DateTime
+  status         BookingStatus @default(CONFIRMED)
+  notes          String?
+  conversationId String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([staffId, startsAt, endsAt])
+  @@index([businessId, startsAt])
+}
+
+model Conversation {
+  id            String             @id @default(cuid())
+  businessId    String
+  business      Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  channel       ChannelType        @default(WEBCHAT)
+  externalId    String
+  status        ConversationStatus @default(BOT)
+  customerName  String?
+  customerPhone String?
+  messages      Message[]
+  handoffs      Handoff[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([channel, externalId])
+  @@index([businessId, status])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           MessageRole
+  content        String
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model Handoff {
+  id              String        @id @default(cuid())
+  conversationId  String
+  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  reason          String
+  status          HandoffStatus @default(OPEN)
+  assignedStaffId String?
+  assignedStaff   Staff?        @relation(fields: [assignedStaffId], references: [id])
+  createdAt       DateTime      @default(now())
+  resolvedAt      DateTime?
+
+  @@index([status, createdAt])
+}

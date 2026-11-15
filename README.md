@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bookly — AI Booking Agent
 
-## Getting Started
+Portfolio MVP: an AI booking agent for local businesses (demo salon **Northshore Cuts**). Customers chat in a WhatsApp-style web UI; the agent uses tools to check real availability and create bookings. Staff get a calendar and handoff inbox.
 
-First, run the development server:
+> **CV line:** Bookly — AI booking agent for local businesses. Tool-calling agent, Postgres calendar with conflict prevention, staff handoff, channel-agnostic messaging (web now, WhatsApp-ready adapter).
+
+## Architecture
+
+```
+Customer WebChat → /api/chat → Booking Agent (AI SDK + tools)
+                                      ↓
+                         Postgres (services, staff, bookings)
+                                      ↓
+                         Staff admin + handoff inbox
+```
+
+Channel adapters live under `src/lib/channels/`. The agent never talks to WhatsApp/HTTP directly — swap in `whatsapp.stub.ts` later for Meta Cloud API / Twilio.
+
+## Stack
+
+- Next.js (App Router) + TypeScript + Tailwind
+- PostgreSQL + Prisma
+- Auth.js (admin credentials)
+- Vercel AI SDK + OpenAI (optional; demo keyword bot if no key)
+
+## Quick start
+
+### 1. Start Postgres
+
+```bash
+docker compose up -d
+```
+
+Or set `DATABASE_URL` to a Neon / hosted Postgres URL.
+
+### 2. Configure env
+
+```bash
+cp .env.example .env
+# set AUTH_SECRET and optionally OPENAI_API_KEY
+```
+
+### 3. Migrate + seed
+
+```bash
+npm install
+npm run db:push
+npm run db:seed
+```
+
+### 4. Run
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Landing: [http://localhost:3000](http://localhost:3000)
+- Demo chat: [http://localhost:3000/chat](http://localhost:3000/chat)
+- Admin: [http://localhost:3000/admin](http://localhost:3000/admin) — `admin@bookly.demo` / `booklyadmin`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo without OpenAI
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+If `OPENAI_API_KEY` is empty, a keyword fallback still lists services, shows slots, books the first slot (`book it`), and escalates on “talk to a person”.
 
-## Learn More
+## Case study notes
 
-To learn more about Next.js, take a look at the following resources:
+| Decision | Why |
+|----------|-----|
+| Tool-calling agent | Availability must come from the DB, not the model |
+| Channel adapter | Same agent for web now and WhatsApp later |
+| Human handoff | Real ops path when confidence/policy fails |
+| Conflict check | Prevent double-booking the same staff |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Out of scope (MVP)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Real WhatsApp Business API
+- Payments / multi-tenant SaaS billing
+- Healthcare compliance
 
-## Deploy on Vercel
+## Deploy (Vercel)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Create a Neon/Supabase Postgres database.
+2. Import the repo in Vercel; set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `OPENAI_API_KEY`.
+3. Run `npx prisma db push` and `npm run db:seed` against production.
+4. Open `/chat`.
