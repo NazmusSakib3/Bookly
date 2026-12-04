@@ -3,6 +3,8 @@ import { getDemoBusiness } from "@/lib/business";
 import { InboxClient } from "@/components/admin/InboxClient";
 import { ConversationStatus, HandoffStatus } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminInboxPage() {
   const business = await getDemoBusiness();
   const conversations = await prisma.conversation.findMany({

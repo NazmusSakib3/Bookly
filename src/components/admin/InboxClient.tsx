@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 
 type Message = {
   id: string;
@@ -21,15 +20,43 @@ type Conversation = {
 };
 
 export function InboxClient({
-  conversations,
+  conversations: initialConversations,
 }: {
   conversations: Conversation[];
 }) {
-  const router = useRouter();
-  const [selectedId, setSelectedId] = useState(conversations[0]?.id ?? null);
+  const [conversations, setConversations] =
+    useState<Conversation[]>(initialConversations);
+  const [selectedId, setSelectedId] = useState(
+    initialConversations[0]?.id ?? null,
+  );
   const [reply, setReply] = useState("");
   const [pending, startTransition] = useTransition();
+  const [live, setLive] = useState(true);
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
+
+  const refresh = useCallback(async () => {
+    const res = await fetch("/api/admin/inbox", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const next: Conversation[] = data.conversations ?? [];
+    setConversations(next);
+    setSelectedId((current) => {
+      if (current && next.some((c) => c.id === current)) return current;
+      return next[0]?.id ?? null;
+    });
+  }, []);
+
+  useEffect(() => {
+    setConversations(initialConversations);
+  }, [initialConversations]);
+
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => {
+      refresh().catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [live, refresh]);
 
   async function postAction(body: Record<string, unknown>) {
     const res = await fetch("/api/admin/handoff", {
@@ -41,7 +68,7 @@ export function InboxClient({
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || "Request failed");
     }
-    router.refresh();
+    await refresh();
   }
 
   function sendReply() {
@@ -60,8 +87,20 @@ export function InboxClient({
   return (
     <div className="grid min-h-[560px] overflow-hidden rounded-xl border border-stone-200 bg-white lg:grid-cols-[280px_1fr]">
       <aside className="border-r border-stone-200">
-        <div className="border-b border-stone-200 px-4 py-3 text-sm font-medium text-stone-500">
-          Conversations
+        <div className="flex items-center justify-between border-b border-stone-200 px-4 py-3 text-sm font-medium text-stone-500">
+          <span>Conversations</span>
+          <button
+            type="button"
+            onClick={() => setLive((v) => !v)}
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+              live
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-stone-100 text-stone-500"
+            }`}
+            title="Poll for new handoffs every 4s"
+          >
+            {live ? "Live" : "Paused"}
+          </button>
         </div>
         <ul className="max-h-[520px] overflow-y-auto">
           {conversations.length === 0 && (

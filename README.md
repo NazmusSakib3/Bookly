@@ -4,6 +4,16 @@ Portfolio MVP: an AI booking agent for local businesses (demo salon **Northshore
 
 > **CV line:** Bookly — AI booking agent for local businesses. Tool-calling agent, Postgres calendar with conflict prevention, staff handoff, channel-agnostic messaging (web now, WhatsApp-ready adapter).
 
+**Live demo:** [https://bookly-one-xi.vercel.app](https://bookly-one-xi.vercel.app) · **Walkthrough video:** [docs/demo/bookly-demo.mp4](docs/demo/bookly-demo.mp4) · [stream on site](https://bookly-one-xi.vercel.app/bookly-demo.mp4)
+
+![Bookly landing](docs/demo/preview-wide.png)
+
+<video src="docs/demo/bookly-demo.mp4" controls width="720" poster="docs/demo/preview-wide.png">
+  <a href="docs/demo/bookly-demo.mp4">Download the Bookly demo video</a>
+</video>
+
+Demo covers: landing → AI chat booking → confirmation card → admin week calendar → services/staff CRUD.
+
 ## Architecture
 
 ```
@@ -58,9 +68,13 @@ npm run dev
 - Demo chat: [http://localhost:3000/chat](http://localhost:3000/chat)
 - Admin: [http://localhost:3000/admin](http://localhost:3000/admin) — `admin@bookly.demo` / `booklyadmin`
 
-## Demo without OpenAI
+## OpenAI vs demo mode
 
-If `OPENAI_API_KEY` is empty, a keyword fallback still lists services, shows slots, books the first slot (`book it`), and escalates on “talk to a person”.
+Set `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`, default `gpt-4o-mini`) then restart the server. The chat header shows an **AI** badge when the tool-calling agent is live.
+
+If the key is empty or the API call fails, a keyword **Demo** fallback still lists services, shows slots, books the first slot (`book it`), and escalates on “talk to a person”.
+
+Record a 60–90s walkthrough with [DEMO.md](./DEMO.md) and pin the video on your GitHub repo.
 
 ## Case study notes
 

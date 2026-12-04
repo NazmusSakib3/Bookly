@@ -18,7 +18,18 @@ export async function runDemoAgent(params: {
 }): Promise<string> {
   const text = params.userText.toLowerCase();
 
-  if (/human|person|agent|staff|manager|talk to/.test(text)) {
+  if (
+    /diagnos|prescrib|prescription|medicat|symptom|cancer|disease|lawsuit|legal advice|invest|stock tip|financial advice/.test(
+      text,
+    )
+  ) {
+    return (
+      "I can't help with medical, legal, or financial advice. " +
+      "I can book salon appointments, check availability, or connect you with a human staff member for salon questions."
+    );
+  }
+
+  if (/human|person|agent|staff|manager|talk to|escalate|real person/.test(text)) {
     await prisma.$transaction([
       prisma.conversation.update({
         where: { id: params.conversationId },
@@ -59,6 +70,10 @@ export async function runDemoAgent(params: {
       where: { businessId: params.businessId, active: true },
     });
     return `Our team: ${staff.map((s) => `${s.name} (${s.roleTitle})`).join(", ")}.`;
+  }
+
+  if (/cancel/.test(text)) {
+    return "In demo mode, open /admin to cancel bookings, or set OPENAI_API_KEY for full cancel/reschedule via chat.";
   }
 
   if (/slot|avail|book|appoint|tomorrow|today|schedule/.test(text)) {
@@ -106,7 +121,14 @@ export async function runDemoAgent(params: {
           startsAt: slots[0].startsAt,
           conversationId: params.conversationId,
         });
-        return `Booked ${booking.service.name} with ${booking.staff.name} on ${format(booking.startsAt, "EEE MMM d 'at' HH:mm")}. Booking id: ${booking.id}.\n\n(Demo mode — set OPENAI_API_KEY for the full AI agent.)`;
+        return (
+          `Booking confirmed!\n` +
+          `• Service: ${booking.service.name}\n` +
+          `• Staff: ${booking.staff.name}\n` +
+          `• When: ${format(booking.startsAt, "EEE MMM d 'at' HH:mm")}\n` +
+          `• Booking id: ${booking.id}\n\n` +
+          `(Demo mode — set OPENROUTER_API_KEY or OPENAI_API_KEY for the full AI agent.)`
+        );
       } catch (error) {
         return error instanceof Error ? error.message : "Could not book that slot.";
       }
@@ -117,10 +139,6 @@ export async function runDemoAgent(params: {
       slots.map((s, i) => `${i + 1}. ${formatSlotLabel(s)}`).join("\n") +
       `\n\nReply "book it" to take the first slot (demo mode), or set OPENAI_API_KEY for natural language booking.`
     );
-  }
-
-  if (/cancel/.test(text)) {
-    return "In demo mode, open /admin to cancel bookings, or set OPENAI_API_KEY for full cancel/reschedule via chat.";
   }
 
   return (

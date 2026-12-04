@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signOut } from "@/lib/auth";
+import { UnreadInboxBadge } from "@/components/admin/UnreadInboxBadge";
 
 export function AdminNav({ email }: { email?: string | null }) {
   return (
@@ -13,9 +14,7 @@ export function AdminNav({ email }: { email?: string | null }) {
             <Link href="/admin" className="hover:text-stone-900">
               Bookings
             </Link>
-            <Link href="/admin/inbox" className="hover:text-stone-900">
-              Inbox
-            </Link>
+            <UnreadInboxBadge />
             <Link href="/admin/services" className="hover:text-stone-900">
               Services
             </Link>

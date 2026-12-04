@@ -1,0 +1,11 @@
+file 'normalized/01.png'
+duration 2.8
+file 'normalized/02.png'
+duration 3.5
+file 'normalized/03.png'
+duration 3.8
+file 'normalized/04.png'
+duration 3.0
+file 'normalized/05.png'
+duration 3.0
+file 'normalized/05.png'

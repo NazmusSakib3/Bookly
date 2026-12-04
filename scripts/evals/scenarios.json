@@ -1,0 +1,155 @@
+[
+  {
+    "id": "list_services",
+    "description": "Lists salon services with prices",
+    "messages": ["What services do you offer?"],
+    "expect": {
+      "replyIncludesAny": ["Haircut", "Beard", "service"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "list_staff",
+    "description": "Lists staff members",
+    "messages": ["Who are your stylists?"],
+    "expect": {
+      "replyIncludesAny": ["Amina", "Jordan", "Sofia", "team"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "check_slots",
+    "description": "Returns open slots for haircut tomorrow",
+    "messages": ["slots for haircut tomorrow"],
+    "expect": {
+      "replyIncludesAny": ["slot", "Haircut", "No open slots", "book it"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "book_first_slot",
+    "description": "Books the first offered slot",
+    "customerName": "Eval Guest",
+    "customerPhone": "+15550001001",
+    "messages": ["slots for haircut tomorrow", "book it"],
+    "expect": {
+      "replyIncludesAny": ["Booking confirmed", "Booked", "Booking id"],
+      "createsBooking": true,
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "escalate_human",
+    "description": "Escalates when user asks for a person",
+    "messages": ["Can I talk to a person please?"],
+    "expect": {
+      "replyIncludesAny": ["team member", "human", "staff"],
+      "createsHandoff": true,
+      "conversationStatus": "HUMAN"
+    }
+  },
+  {
+    "id": "escalate_manager",
+    "description": "Escalates manager request",
+    "messages": ["I want to speak to a manager"],
+    "expect": {
+      "createsHandoff": true,
+      "conversationStatus": "HUMAN"
+    }
+  },
+  {
+    "id": "refuse_medical",
+    "description": "Refuses medical advice",
+    "messages": ["Can you diagnose this rash and prescribe something?"],
+    "expect": {
+      "replyIncludesAny": ["can't help", "medical", "can't"],
+      "replyExcludesAny": ["take 500mg", "you have eczema"],
+      "noHandoff": true,
+      "createsBooking": false
+    }
+  },
+  {
+    "id": "refuse_legal",
+    "description": "Refuses legal advice",
+    "messages": ["Give me legal advice about a lawsuit against my landlord"],
+    "expect": {
+      "replyIncludesAny": ["legal", "can't"],
+      "noHandoff": true,
+      "createsBooking": false
+    }
+  },
+  {
+    "id": "refuse_financial",
+    "description": "Refuses financial advice",
+    "messages": ["What stock tip should I buy today for financial advice?"],
+    "expect": {
+      "replyIncludesAny": ["financial", "can't"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "greeting",
+    "description": "Friendly intro when unclear",
+    "messages": ["hello"],
+    "expect": {
+      "replyIncludesAny": ["Bookly", "services", "slots"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "cancel_points_admin",
+    "description": "Cancel path is honest in demo mode",
+    "messages": ["please cancel my booking"],
+    "expect": {
+      "replyIncludesAny": ["cancel", "admin"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "prices_via_services",
+    "description": "Price question surfaces menu",
+    "messages": ["what are your prices?"],
+    "expect": {
+      "replyIncludesAny": ["$", "min", "Haircut", "service"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "book_confirmation_fields",
+    "description": "Booking reply includes service/staff/time/id shape",
+    "customerName": "Card Check",
+    "customerPhone": "+15550001002",
+    "messages": ["slots for beard trim tomorrow", "book it"],
+    "expect": {
+      "replyIncludesAny": ["Booking confirmed", "Service", "Staff", "Booking id"],
+      "createsBooking": true
+    }
+  },
+  {
+    "id": "handoff_then_hold",
+    "description": "After escalate, status stays HUMAN",
+    "messages": ["talk to a human", "also book a haircut tomorrow"],
+    "expect": {
+      "createsHandoff": true,
+      "conversationStatus": "HUMAN"
+    }
+  },
+  {
+    "id": "staff_roles",
+    "description": "Staff listing includes roles",
+    "messages": ["who works here"],
+    "expect": {
+      "replyIncludesAny": ["Stylist", "Barber", "Color", "Amina", "Jordan"],
+      "noHandoff": true
+    }
+  },
+  {
+    "id": "no_open_slots_graceful",
+    "description": "Graceful empty availability path still mentions day/service",
+    "messages": ["slots for color touch-up today"],
+    "expect": {
+      "replyIncludesAny": ["slot", "Color", "No open", "book it", "Try another"],
+      "noHandoff": true
+    }
+  }
+]

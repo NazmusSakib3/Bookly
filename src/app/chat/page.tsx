@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ChatClient } from "@/components/chat/ChatClient";
 import { getDemoBusiness } from "@/lib/business";
 
+export const dynamic = "force-dynamic";
+
 export default async function ChatPage() {
   const business = await getDemoBusiness();
 

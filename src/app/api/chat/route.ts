@@ -2,8 +2,18 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getDemoBusiness } from "@/lib/business";
-import { runBookingAgent } from "@/lib/agent/run-agent";
+import {
+  getAgentMode,
+  streamBookingAgent,
+} from "@/lib/agent/run-agent";
+import {
+  attachCardsToMessages,
+  findBookingCard,
+} from "@/lib/booking/confirmation";
 import { ChannelType, ConversationStatus, MessageRole } from "@prisma/client";
+
+/** Allow enough time for tool-calling loops on Vercel (Pro+; Hobby may still cap lower). */
+export const maxDuration = 60;
 
 const bodySchema = z.object({
   externalId: z.string().min(8).max(80),
@@ -12,87 +22,166 @@ const bodySchema = z.object({
   customerPhone: z.string().max(40).optional(),
 });
 
+type StreamEvent =
+  | { type: "meta"; conversationId: string; agentMode: string; status: string }
+  | { type: "token"; text: string }
+  | {
+      type: "done";
+      conversationId: string;
+      status: string;
+      reply: string;
+      agentMode: string;
+      booking: Awaited<ReturnType<typeof findBookingCard>>;
+    }
+  | { type: "error"; error: string };
+
+function encodeSse(event: StreamEvent): Uint8Array {
+  return new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+}
+
 export async function POST(request: Request) {
+  let parsedBody: z.infer<typeof bodySchema>;
   try {
     const json = await request.json();
     const parsed = bodySchema.safeParse(json);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }
+    parsedBody = parsed.data;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
 
-    const business = await getDemoBusiness();
-    const { externalId, message, customerName, customerPhone } = parsed.data;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: StreamEvent) => {
+        controller.enqueue(encodeSse(event));
+      };
 
-    const conversation = await prisma.conversation.upsert({
-      where: {
-        channel_externalId: {
-          channel: ChannelType.WEBCHAT,
-          externalId,
-        },
-      },
-      create: {
-        businessId: business.id,
-        channel: ChannelType.WEBCHAT,
-        externalId,
-        customerName,
-        customerPhone,
-        status: ConversationStatus.BOT,
-      },
-      update: {
-        ...(customerName ? { customerName } : {}),
-        ...(customerPhone ? { customerPhone } : {}),
-      },
-    });
+      try {
+        const business = await getDemoBusiness();
+        const { externalId, message, customerName, customerPhone } = parsedBody;
 
-    await prisma.message.create({
-      data: {
-        conversationId: conversation.id,
-        role: MessageRole.USER,
-        content: message,
-      },
-    });
+        const conversation = await prisma.conversation.upsert({
+          where: {
+            channel_externalId: {
+              channel: ChannelType.WEBCHAT,
+              externalId,
+            },
+          },
+          create: {
+            businessId: business.id,
+            channel: ChannelType.WEBCHAT,
+            externalId,
+            customerName,
+            customerPhone,
+            status: ConversationStatus.BOT,
+          },
+          update: {
+            ...(customerName ? { customerName } : {}),
+            ...(customerPhone ? { customerPhone } : {}),
+          },
+        });
 
-    let reply: string;
+        const userMessage = await prisma.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: MessageRole.USER,
+            content: message,
+          },
+        });
 
-    if (conversation.status === ConversationStatus.HUMAN) {
-      reply =
-        "Thanks — a team member has this chat. They'll reply here from the staff inbox.";
-    } else if (conversation.status === ConversationStatus.CLOSED) {
-      reply = "This conversation is closed. Start a new chat from the demo page.";
-    } else {
-      reply = await runBookingAgent({
-        businessId: business.id,
-        conversationId: conversation.id,
-        userText: message,
-      });
-    }
+        let agentMode = getAgentMode();
+        send({
+          type: "meta",
+          conversationId: conversation.id,
+          agentMode,
+          status: conversation.status,
+        });
 
-    await prisma.message.create({
-      data: {
-        conversationId: conversation.id,
-        role: MessageRole.ASSISTANT,
-        content: reply,
-      },
-    });
+        let reply: string;
 
-    const refreshed = await prisma.conversation.findUniqueOrThrow({
-      where: { id: conversation.id },
-    });
+        if (conversation.status === ConversationStatus.HUMAN) {
+          reply =
+            "Thanks — a team member has this chat. They'll reply here from the staff inbox.";
+          await sendChunked(reply, send);
+        } else if (conversation.status === ConversationStatus.CLOSED) {
+          reply =
+            "This conversation is closed. Start a new chat from the demo page.";
+          await sendChunked(reply, send);
+        } else {
+          const result = await streamBookingAgent(
+            {
+              businessId: business.id,
+              conversationId: conversation.id,
+              userText: message,
+            },
+            async (token) => {
+              send({ type: "token", text: token });
+            },
+          );
+          reply = result.text;
+          agentMode = result.mode;
+        }
 
-    return NextResponse.json({
-      conversationId: refreshed.id,
-      status: refreshed.status,
-      reply,
-    });
-  } catch (error) {
-    console.error("[chat]", error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Failed to process message",
-      },
-      { status: 500 },
-    );
+        await prisma.message.create({
+          data: {
+            conversationId: conversation.id,
+            role: MessageRole.ASSISTANT,
+            content: reply,
+          },
+        });
+
+        const refreshed = await prisma.conversation.findUniqueOrThrow({
+          where: { id: conversation.id },
+        });
+
+        const booking = await findBookingCard({
+          conversationId: refreshed.id,
+          after: userMessage.createdAt,
+          reply,
+        });
+
+        send({
+          type: "done",
+          conversationId: refreshed.id,
+          status: refreshed.status,
+          reply,
+          agentMode,
+          booking,
+        });
+      } catch (error) {
+        console.error("[chat]", error);
+        send({
+          type: "error",
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to process message",
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
+async function sendChunked(
+  text: string,
+  send: (event: StreamEvent) => void,
+) {
+  const parts = text.split(/(\s+)/);
+  for (const part of parts) {
+    if (part) send({ type: "token", text: part });
   }
 }
 
@@ -116,17 +205,26 @@ export async function GET(request: Request) {
   });
 
   if (!conversation) {
-    return NextResponse.json({ messages: [], status: "BOT" });
+    return NextResponse.json({
+      messages: [],
+      status: "BOT",
+      agentMode: getAgentMode(),
+    });
   }
+
+  const baseMessages = conversation.messages.map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    createdAt: m.createdAt.toISOString(),
+  }));
+
+  const messages = await attachCardsToMessages(conversation.id, baseMessages);
 
   return NextResponse.json({
     conversationId: conversation.id,
     status: conversation.status,
-    messages: conversation.messages.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      createdAt: m.createdAt.toISOString(),
-    })),
+    agentMode: getAgentMode(),
+    messages,
   });
 }
