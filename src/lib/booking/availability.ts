@@ -11,6 +11,7 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import type { TimeSlot, WorkingHours } from "@/lib/booking/types";
 import { BookingStatus } from "@prisma/client";
+import { recordMetric } from "@/lib/observability/metrics";
 
 const SLOT_STEP_MIN = 15;
 const ACTIVE_STATUSES: BookingStatus[] = [
@@ -20,10 +21,19 @@ const ACTIVE_STATUSES: BookingStatus[] = [
 
 function parseHm(base: Date, hm: string): Date {
   const parsed = parse(hm, "HH:mm", base);
-  return setSeconds(setMinutes(setHours(base, parsed.getHours()), parsed.getMinutes()), 0);
+  return setSeconds(
+    setMinutes(setHours(base, parsed.getHours()), parsed.getMinutes()),
+    0,
+  );
 }
 
-function overlaps(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
+/** Half-open friendly overlap: [aStart, aEnd) overlaps [bStart, bEnd). */
+export function intervalsOverlap(
+  aStart: Date,
+  aEnd: Date,
+  bStart: Date,
+  bEnd: Date,
+): boolean {
   return aStart < bEnd && bStart < aEnd;
 }
 
@@ -62,8 +72,8 @@ export async function getOpenSlots(params: {
       status: { in: ACTIVE_STATUSES },
       startsAt: { lt: dayEnd },
       endsAt: { gt: day },
-      ...(params.staffId ? { staffId: params.staffId } : {}),
       staffId: { in: staffList.map((s) => s.id) },
+      ...(params.staffId ? { staffId: params.staffId } : {}),
     },
   });
 
@@ -83,7 +93,7 @@ export async function getOpenSlots(params: {
         if (slotEnd > windowEnd) break;
 
         const conflict = staffBookings.some((b) =>
-          overlaps(cursor, slotEnd, b.startsAt, b.endsAt),
+          intervalsOverlap(cursor, slotEnd, b.startsAt, b.endsAt),
         );
 
         if (!conflict && !isBefore(cursor, new Date())) {
@@ -122,6 +132,17 @@ export async function hasStaffConflict(params: {
     select: { id: true },
   });
   return Boolean(conflict);
+}
+
+function isExclusionViolation(error: unknown): boolean {
+  const message =
+    error instanceof Error ? error.message : String(error ?? "");
+  return (
+    message.includes("booking_staff_no_overlap") ||
+    message.includes("23P01") ||
+    message.includes("exclusion constraint") ||
+    message.includes("conflicting key value")
+  );
 }
 
 export async function createBookingSafe(params: {
@@ -163,27 +184,80 @@ export async function createBookingSafe(params: {
     endsAt,
   });
   if (conflict) {
+    recordMetric({
+      type: "booking_conflict",
+      detail: "app_check",
+    });
     throw new Error("That time slot is no longer available");
   }
 
-  return prisma.booking.create({
-    data: {
+  try {
+    const booking = await prisma.booking.create({
+      data: {
+        businessId: params.businessId,
+        serviceId: params.serviceId,
+        staffId: params.staffId,
+        customerName: params.customerName,
+        customerPhone: params.customerPhone,
+        startsAt: params.startsAt,
+        endsAt,
+        status: BookingStatus.CONFIRMED,
+        conversationId: params.conversationId,
+        notes: params.notes,
+      },
+      include: {
+        service: true,
+        staff: true,
+      },
+    });
+    recordMetric({ type: "booking_created", detail: booking.id });
+    return booking;
+  } catch (error) {
+    if (isExclusionViolation(error)) {
+      recordMetric({
+        type: "booking_conflict",
+        detail: "db_exclusion",
+      });
+      throw new Error("That time slot is no longer available");
+    }
+    throw error;
+  }
+}
+
+export async function cancelBookingSafe(params: {
+  businessId: string;
+  bookingId?: string;
+  customerPhone?: string;
+}) {
+  const booking = await prisma.booking.findFirst({
+    where: {
       businessId: params.businessId,
-      serviceId: params.serviceId,
-      staffId: params.staffId,
-      customerName: params.customerName,
-      customerPhone: params.customerPhone,
-      startsAt: params.startsAt,
-      endsAt,
-      status: BookingStatus.CONFIRMED,
-      conversationId: params.conversationId,
-      notes: params.notes,
+      status: { in: ACTIVE_STATUSES },
+      ...(params.bookingId
+        ? { id: params.bookingId }
+        : params.customerPhone
+          ? { customerPhone: params.customerPhone }
+          : { id: "__missing__" }),
     },
-    include: {
-      service: true,
-      staff: true,
-    },
+    include: { service: true, staff: true },
+    orderBy: { startsAt: "asc" },
   });
+
+  if (!booking) {
+    return { error: "No matching active booking found" as const };
+  }
+
+  const updated = await prisma.booking.update({
+    where: { id: booking.id },
+    data: { status: BookingStatus.CANCELLED },
+    include: { service: true, staff: true },
+  });
+
+  return {
+    ok: true as const,
+    booking: updated,
+    summary: `Cancelled ${updated.service.name} with ${updated.staff.name} on ${format(updated.startsAt, "EEE MMM d 'at' HH:mm")}`,
+  };
 }
 
 export function formatSlotLabel(slot: TimeSlot): string {

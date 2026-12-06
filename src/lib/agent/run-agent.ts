@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { createBookingTools } from "@/lib/agent/tools";
 import { buildSystemPrompt } from "@/lib/agent/prompt";
 import { runDemoAgent } from "@/lib/agent/demo-fallback";
+import { recordMetric } from "@/lib/observability/metrics";
 
 export type AgentMode = "openai" | "demo";
 
@@ -112,6 +113,7 @@ export async function runBookingAgent(params: {
   conversationId: string;
   userText: string;
 }): Promise<AgentResult> {
+  const started = Date.now();
   const { business, messages } = await loadAgentContext(params);
   const config = getLlmConfig();
 
@@ -121,6 +123,11 @@ export async function runBookingAgent(params: {
       conversationId: params.conversationId,
       userText: params.userText,
       businessName: business.name,
+    });
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: "demo",
     });
     return { text, mode: "demo" };
   }
@@ -140,6 +147,13 @@ export async function runBookingAgent(params: {
       stopWhen: stepCountIs(8),
     });
 
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: config.provider,
+      ok: true,
+    });
+
     return {
       text:
         result.text.trim() ||
@@ -154,6 +168,12 @@ export async function runBookingAgent(params: {
       conversationId: params.conversationId,
       userText: params.userText,
       businessName: business.name,
+    });
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: `${config.provider}_fallback`,
+      ok: false,
     });
     return {
       text: `${text}\n\n(LLM call failed via ${config.provider} — fell back to demo mode. Check API key / model.)`,
@@ -171,6 +191,7 @@ export async function streamBookingAgent(
   },
   onToken: (token: string) => void | Promise<void>,
 ): Promise<AgentResult> {
+  const started = Date.now();
   const { business, messages } = await loadAgentContext(params);
   const config = getLlmConfig();
 
@@ -182,6 +203,11 @@ export async function streamBookingAgent(
       businessName: business.name,
     });
     await chunkText(text, onToken);
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: "demo_stream",
+    });
     return { text, mode: "demo" };
   }
 
@@ -215,6 +241,13 @@ export async function streamBookingAgent(
       await chunkText(text, onToken);
     }
 
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: `${config.provider}_stream`,
+      ok: true,
+    });
+
     return {
       text,
       mode: "openai",
@@ -230,6 +263,12 @@ export async function streamBookingAgent(
     });
     const fallback = `${text}\n\n(LLM call failed via ${config.provider} — fell back to demo mode. Check API key / model.)`;
     await chunkText(fallback, onToken);
+    recordMetric({
+      type: "agent_turn",
+      latencyMs: Date.now() - started,
+      detail: `${config.provider}_stream_fallback`,
+      ok: false,
+    });
     return {
       text: fallback,
       mode: "demo",

@@ -6,6 +6,7 @@ import {
   getOpenSlots,
 } from "@/lib/booking/availability";
 import { ConversationStatus, HandoffStatus } from "@prisma/client";
+import { recordMetric } from "@/lib/observability/metrics";
 
 /**
  * Lightweight keyword agent so the portfolio demo works without an API key.
@@ -50,6 +51,7 @@ export async function runDemoAgent(params: {
         },
       }),
     ]);
+    recordMetric({ type: "escalate", detail: "demo_keyword" });
     return "A team member will continue this chat shortly. You can keep typing and they will see your messages.";
   }
 

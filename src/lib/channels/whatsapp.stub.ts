@@ -1,14 +1,5 @@
-import type { MessageChannel, OutboundMessage } from "@/lib/channels/types";
-
 /**
- * Stub for a future Meta WhatsApp Cloud API / Twilio adapter.
- * Wire webhook verification + sendMessage here without changing the agent.
+ * @deprecated Import from `@/lib/channels` or `@/lib/channels/whatsapp`.
+ * Kept so older README / import paths keep working.
  */
-export const whatsAppChannelStub: MessageChannel = {
-  kind: "whatsapp",
-  async send(_message: OutboundMessage) {
-    throw new Error(
-      "WhatsApp channel is not configured yet. Use the web chat adapter for MVP.",
-    );
-  },
-};
+export { whatsAppChannelStub } from "@/lib/channels/whatsapp";

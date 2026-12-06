@@ -98,6 +98,10 @@ model Booking {
   customerPhone  String
   startsAt       DateTime
   endsAt         DateTime
+  /// Synced by DB trigger for GiST exclusion (ms since epoch)
+  startsAtEpoch  BigInt?
+  /// Synced by DB trigger for GiST exclusion (ms since epoch)
+  endsAtEpoch    BigInt?
   status         BookingStatus @default(CONFIRMED)
   notes          String?
   conversationId String?

@@ -24,14 +24,16 @@ Customer WebChat → /api/chat → Booking Agent (AI SDK + tools)
                          Staff admin + handoff inbox
 ```
 
-Channel adapters live under `src/lib/channels/`. The agent never talks to WhatsApp/HTTP directly — swap in `whatsapp.stub.ts` later for Meta Cloud API / Twilio.
+Channel adapters live under `src/lib/channels/`. The agent never talks to WhatsApp/HTTP directly — web chat today, Twilio WhatsApp (sandbox or prod) via `/api/whatsapp/webhook`.
 
 ## Stack
 
 - Next.js (App Router) + TypeScript + Tailwind
-- PostgreSQL + Prisma
+- PostgreSQL + Prisma (**exclusion constraint** on overlapping staff bookings)
 - Auth.js (admin credentials)
-- Vercel AI SDK + OpenAI (optional; demo keyword bot if no key)
+- Vercel AI SDK + OpenAI / OpenRouter (optional; demo keyword bot if no key)
+- Vitest (availability unit tests + book→cancel API e2e)
+- Structured JSON metrics (`/api/metrics`) for tool calls, latency, escalate rate
 
 ## Quick start
 
@@ -55,6 +57,7 @@ cp .env.example .env
 ```bash
 npm install
 npm run db:push
+npm run db:constraints   # Postgres EXCLUDE on overlapping staff bookings
 npm run db:seed
 ```
 
@@ -76,20 +79,54 @@ If the key is empty or the API call fails, a keyword **Demo** fallback still lis
 
 Record a 60–90s walkthrough with [DEMO.md](./DEMO.md) and pin the video on your GitHub repo.
 
+## Tests & evals
+
+```bash
+npm test          # vitest: overlap unit tests + /api/bookings book→cancel e2e
+npm run eval      # 16 fixed chat scripts (book, escalate, refuse medical, …)
+```
+
+## Observability
+
+Agent turns and tools emit structured JSON logs (`tool_call`, `agent_turn`, `escalate`, `booking_conflict`, …).
+
+Live snapshot (process-local; resets on restart):
+
+```bash
+curl -s http://localhost:3000/api/metrics | jq .rates
+# { "escalateRate": 0.06, "autonomousRate": 0.94, "autonomousPct": "94.0%" }
+```
+
+Use this for README / interview demos (“~94% autonomous” after a chat session with few handoffs).
+
+## WhatsApp adapter
+
+1. Create a [Twilio](https://www.twilio.com/) account and enable the WhatsApp Sandbox.
+2. Set in `.env`:
+   - `TWILIO_ACCOUNT_SID`
+   - `TWILIO_AUTH_TOKEN`
+   - `TWILIO_WHATSAPP_FROM` (e.g. `whatsapp:+14155238886`)
+3. Point the sandbox “When a message comes in” webhook to:
+   `https://<your-host>/api/whatsapp/webhook`
+4. Local dry-run without Twilio credentials still accepts POSTs and logs a `whatsapp_dry_run` send.
+
+Meta Cloud API verify is also supported on `GET` with `WHATSAPP_VERIFY_TOKEN`.
+
 ## Case study notes
 
 | Decision | Why |
 |----------|-----|
 | Tool-calling agent | Availability must come from the DB, not the model |
-| Channel adapter | Same agent for web now and WhatsApp later |
+| DB exclusion constraint | App checks + Postgres `EXCLUDE` close double-book races |
+| Channel adapter | Same agent for web and WhatsApp (Twilio send path) |
 | Human handoff | Real ops path when confidence/policy fails |
-| Conflict check | Prevent double-booking the same staff |
+| Structured metrics | Tool latency + escalate/autonomous rate for ops stories |
 
 ## Out of scope (MVP)
 
-- Real WhatsApp Business API
 - Payments / multi-tenant SaaS billing
 - Healthcare compliance
+- Multi-region WhatsApp templates / official Meta Business verification beyond sandbox
 
 ## Deploy (Vercel)
 
