@@ -1,8 +1,59 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f7f5;
+  --foreground: #14201b;
+  --muted: #5b6f66;
+  --card: #ffffff;
+  --card-border: rgba(20, 32, 27, 0.1);
+  --accent: #0f8f72;
+  --accent-fg: #04140f;
+  --surface: #e8efeb;
+  --chat-shell: #ffffff;
+  --chat-header: #0f8f72;
+  --chat-mine: #0f8f72;
+  --chat-theirs: #eef3f0;
+  --chat-wallpaper: #f0f5f2;
+  --nav: rgba(20, 32, 27, 0.7);
+  --hero-grad: radial-gradient(
+      ellipse 80% 50% at 20% 10%,
+      rgba(15, 143, 114, 0.18),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 90% 20%,
+      rgba(180, 120, 70, 0.12),
+      transparent 50%
+    ),
+    linear-gradient(180deg, #f7faf8 0%, #eef3f0 100%);
+}
+
+html.dark {
+  --background: #07110d;
+  --foreground: #e8f2ec;
+  --muted: rgba(232, 242, 236, 0.55);
+  --card: #0f1c17;
+  --card-border: rgba(255, 255, 255, 0.1);
+  --accent: #00a884;
+  --accent-fg: #04140f;
+  --surface: #0c1a14;
+  --chat-shell: #0b1410;
+  --chat-header: #075e54;
+  --chat-mine: #005c4b;
+  --chat-theirs: #202c26;
+  --chat-wallpaper: #0b1410;
+  --nav: rgba(255, 255, 255, 0.7);
+  --hero-grad: radial-gradient(
+      ellipse 80% 50% at 20% 10%,
+      rgba(0, 168, 132, 0.25),
+      transparent 55%
+    ),
+    radial-gradient(
+      ellipse 60% 40% at 90% 20%,
+      rgba(212, 163, 115, 0.18),
+      transparent 50%
+    ),
+    linear-gradient(180deg, #07110d 0%, #0c1a14 100%);
 }
 
 @theme inline {
@@ -18,10 +69,16 @@ body {
 }
 
 .chat-wallpaper {
-  background-color: #0b1410;
+  background-color: var(--chat-wallpaper);
   background-image:
     radial-gradient(circle at 20% 20%, rgba(0, 168, 132, 0.08), transparent 40%),
     radial-gradient(circle at 80% 0%, rgba(212, 163, 115, 0.06), transparent 35%);
+}
+
+html:not(.dark) .chat-wallpaper {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(15, 143, 114, 0.08), transparent 40%),
+    radial-gradient(circle at 80% 0%, rgba(180, 120, 70, 0.06), transparent 35%);
 }
 
 @keyframes fade-up {
@@ -35,7 +92,25 @@ body {
   }
 }
 
-main > section,
-.chat-wallpaper {
-  animation: fade-up 0.6s ease-out both;
+@keyframes soft-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.55s ease-out both;
+}
+
+.animate-soft-in {
+  animation: soft-in 0.45s ease-out both;
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

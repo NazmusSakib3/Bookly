@@ -48,6 +48,7 @@ model User {
 
 model Business {
   id            String         @id @default(cuid())
+  slug          String         @unique
   name          String
   timezone      String         @default("Asia/Dhaka")
   description   String?

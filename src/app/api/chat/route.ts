@@ -20,6 +20,7 @@ const bodySchema = z.object({
   message: z.string().min(1).max(2000),
   customerName: z.string().max(80).optional(),
   customerPhone: z.string().max(40).optional(),
+  businessSlug: z.string().max(80).optional(),
 });
 
 type StreamEvent =
@@ -59,8 +60,9 @@ export async function POST(request: Request) {
       };
 
       try {
-        const business = await getDemoBusiness();
-        const { externalId, message, customerName, customerPhone } = parsedBody;
+        const { externalId, message, customerName, customerPhone, businessSlug } =
+          parsedBody;
+        const business = await getDemoBusiness(businessSlug);
 
         const conversation = await prisma.conversation.upsert({
           where: {
@@ -188,9 +190,12 @@ async function sendChunked(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const externalId = searchParams.get("externalId");
+  const businessSlug = searchParams.get("businessSlug");
   if (!externalId) {
     return NextResponse.json({ error: "externalId required" }, { status: 400 });
   }
+
+  const business = await getDemoBusiness(businessSlug);
 
   const conversation = await prisma.conversation.findUnique({
     where: {
@@ -204,11 +209,12 @@ export async function GET(request: Request) {
     },
   });
 
-  if (!conversation) {
+  if (!conversation || conversation.businessId !== business.id) {
     return NextResponse.json({
       messages: [],
       status: "BOT",
       agentMode: getAgentMode(),
+      business: { slug: business.slug, name: business.name },
     });
   }
 
@@ -225,6 +231,7 @@ export async function GET(request: Request) {
     conversationId: conversation.id,
     status: conversation.status,
     agentMode: getAgentMode(),
+    business: { slug: business.slug, name: business.name },
     messages,
   });
 }

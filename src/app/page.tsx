@@ -1,70 +1,104 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { listDemoBusinesses } from "@/lib/business";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const businesses = await listDemoBusinesses();
+
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#07110d] text-[#e8f2ec]">
+    <main className="relative min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-80"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 50% at 20% 10%, rgba(0,168,132,0.25), transparent 55%), radial-gradient(ellipse 60% 40% at 90% 20%, rgba(212,163,115,0.18), transparent 50%), linear-gradient(180deg, #07110d 0%, #0c1a14 100%)",
-        }}
+        className="pointer-events-none absolute inset-0"
+        style={{ background: "var(--hero-grad)" }}
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.07]"
+        className="pointer-events-none absolute inset-0 opacity-[0.06] dark:opacity-[0.07]"
         style={{
           backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")",
+            "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23000000' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")",
         }}
       />
 
-      <div className="relative mx-auto flex min-h-screen max-w-5xl flex-col px-6 pb-16 pt-8">
-        <nav className="flex items-center justify-between">
-          <p className="font-[family-name:var(--font-display)] text-lg tracking-tight text-[#f3faf6]">
+      <div className="relative mx-auto flex min-h-dvh max-w-5xl flex-col px-5 pb-16 pt-6 sm:px-6 sm:pt-8">
+        <nav className="animate-fade-up flex items-center justify-between gap-3">
+          <p className="font-[family-name:var(--font-display)] text-lg tracking-tight">
             Bookly
           </p>
-          <div className="flex gap-4 text-sm text-white/70">
-            <Link href="/admin" className="hover:text-white">
+          <div className="flex items-center gap-3 text-sm text-[var(--nav)]">
+            <ThemeToggle className="border-[var(--card-border)] text-[var(--foreground)] hover:bg-[var(--surface)]" />
+            <Link href="/admin" className="hidden hover:opacity-100 sm:inline">
               Admin
             </Link>
-            <Link href="/chat" className="hover:text-white">
+            <Link href="/chat" className="hover:opacity-100">
               Demo
             </Link>
           </div>
         </nav>
 
-        <section className="mt-20 flex flex-1 flex-col justify-center gap-10 md:mt-28">
-          <div className="max-w-2xl">
-            <p className="font-[family-name:var(--font-display)] text-5xl leading-[1.05] tracking-tight text-[#f3faf6] sm:text-6xl md:text-7xl">
+        <section className="mt-14 flex flex-1 flex-col justify-center gap-10 sm:mt-20 md:mt-24">
+          <div className="animate-fade-up max-w-2xl" style={{ animationDelay: "60ms" }}>
+            <p className="font-[family-name:var(--font-display)] text-5xl leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
               Bookly
             </p>
-            <h1 className="mt-5 max-w-xl text-xl font-medium leading-snug text-[#c5d9ce] sm:text-2xl">
+            <h1 className="mt-5 max-w-xl text-xl font-medium leading-snug text-[var(--muted)] sm:text-2xl">
               AI booking agent for local businesses — chat in, appointment out.
             </h1>
-            <p className="mt-4 max-w-lg text-sm leading-relaxed text-white/55">
+            <p className="mt-4 max-w-lg text-sm leading-relaxed text-[var(--muted)]">
               Tool-calling agent, Postgres calendar with conflict prevention,
               staff handoff inbox, and a channel-agnostic messaging layer (web
-              chat now, WhatsApp-ready adapter later).
+              now, WhatsApp via Twilio).
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
-                href="/chat"
-                className="rounded-full bg-[#00a884] px-6 py-3 text-sm font-semibold text-[#04140f] transition hover:bg-[#12b892]"
+                href="/chat?biz=northshore-cuts"
+                className="rounded-full bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[var(--accent-fg)] transition hover:opacity-90"
               >
-                Try the demo chat
+                Try the salon
               </Link>
               <Link
-                href="/admin/login"
-                className="rounded-full border border-white/20 px-6 py-3 text-sm font-medium text-white/90 transition hover:border-white/40"
+                href="/chat?biz=iron-lane-fitness"
+                className="rounded-full border border-[var(--card-border)] px-6 py-3 text-sm font-medium transition hover:bg-[var(--surface)]"
               >
-                Staff dashboard
+                Try the gym
               </Link>
             </div>
           </div>
 
-          <div className="grid gap-4 border-t border-white/10 pt-10 sm:grid-cols-3">
+          <div
+            className="animate-fade-up grid gap-3 sm:grid-cols-2"
+            style={{ animationDelay: "120ms" }}
+          >
+            {businesses.map((biz) => (
+              <Link
+                key={biz.id}
+                href={`/chat?biz=${biz.slug}`}
+                className="rounded-2xl border border-[var(--card-border)] bg-[var(--card)] p-5 transition hover:-translate-y-0.5 hover:shadow-lg"
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
+                  {biz.slug.includes("fitness") ? "Gym" : "Salon"}
+                </p>
+                <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl tracking-tight">
+                  {biz.name}
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                  {biz.description}
+                </p>
+                <p className="mt-4 text-xs text-[var(--muted)]">
+                  {biz._count.services} services · {biz._count.staff} staff · Open
+                  chat →
+                </p>
+              </Link>
+            ))}
+          </div>
+
+          <div
+            className="animate-fade-up grid gap-4 border-t border-[var(--card-border)] pt-10 sm:grid-cols-3"
+            style={{ animationDelay: "180ms" }}
+          >
             {[
               {
                 title: "Agent + tools",
@@ -76,12 +110,16 @@ export default function HomePage() {
               },
               {
                 title: "Channel adapter",
-                body: "Web chat today. WhatsApp Cloud API plugs in without rewriting the agent.",
+                body: "Web chat today. Twilio WhatsApp plugs in without rewriting the agent.",
               },
             ].map((item) => (
               <article key={item.title} className="space-y-2">
-                <h2 className="text-sm font-semibold text-[#d4a373]">{item.title}</h2>
-                <p className="text-sm leading-relaxed text-white/55">{item.body}</p>
+                <h2 className="text-sm font-semibold text-[var(--accent)]">
+                  {item.title}
+                </h2>
+                <p className="text-sm leading-relaxed text-[var(--muted)]">
+                  {item.body}
+                </p>
               </article>
             ))}
           </div>

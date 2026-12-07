@@ -21,13 +21,25 @@ type ChatMessage = {
   streaming?: boolean;
 };
 
-function getOrCreateExternalId(): string {
-  const key = "bookly_webchat_id";
+function storageKey(businessSlug: string) {
+  return `bookly_webchat_id_${businessSlug}`;
+}
+
+function getOrCreateExternalId(businessSlug: string): string {
+  const key = storageKey(businessSlug);
   const existing = window.localStorage.getItem(key);
   if (existing) return existing;
-  const id = `web_${crypto.randomUUID()}`;
+  const id = `web_${businessSlug}_${crypto.randomUUID()}`;
   window.localStorage.setItem(key, id);
   return id;
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 async function readChatSse(
@@ -108,7 +120,15 @@ async function readChatSse(
   }
 }
 
-export function ChatClient({ businessName }: { businessName: string }) {
+export function ChatClient({
+  businessName,
+  businessSlug,
+  hint,
+}: {
+  businessName: string;
+  businessSlug: string;
+  hint?: string;
+}) {
   const [externalId, setExternalId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<string>("BOT");
@@ -121,29 +141,35 @@ export function ChatClient({ businessName }: { businessName: string }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
 
-  const syncHistory = useCallback(async (id: string) => {
-    const res = await fetch(`/api/chat?externalId=${encodeURIComponent(id)}`);
-    if (!res.ok) return;
-    const chat = await res.json();
-    const nextMessages: ChatMessage[] = (chat.messages ?? []).map(
-      (m: ChatMessage) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        booking: m.booking ?? null,
-      }),
-    );
-    knownIdsRef.current = new Set(nextMessages.map((m) => m.id));
-    setMessages(nextMessages);
-    setStatus(chat.status ?? "BOT");
-    if (chat.agentMode === "openai" || chat.agentMode === "demo") {
-      setAgentMode(chat.agentMode);
-    }
-  }, []);
+  const syncHistory = useCallback(
+    async (id: string) => {
+      const res = await fetch(
+        `/api/chat?externalId=${encodeURIComponent(id)}&businessSlug=${encodeURIComponent(businessSlug)}`,
+      );
+      if (!res.ok) return;
+      const chat = await res.json();
+      const nextMessages: ChatMessage[] = (chat.messages ?? []).map(
+        (m: ChatMessage) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          booking: m.booking ?? null,
+        }),
+      );
+      knownIdsRef.current = new Set(nextMessages.map((m) => m.id));
+      setMessages(nextMessages);
+      setStatus(chat.status ?? "BOT");
+      if (chat.agentMode === "openai" || chat.agentMode === "demo") {
+        setAgentMode(chat.agentMode);
+      }
+    },
+    [businessSlug],
+  );
 
   useEffect(() => {
-    const id = getOrCreateExternalId();
+    const id = getOrCreateExternalId(businessSlug);
     setExternalId(id);
+    setMessages([]);
     Promise.all([
       syncHistory(id),
       fetch("/api/agent-status").then((r) => r.json()),
@@ -152,20 +178,19 @@ export function ChatClient({ businessName }: { businessName: string }) {
         if (agent?.mode === "openai") setAgentMode("openai");
       })
       .catch(() => undefined);
-  }, [syncHistory]);
+  }, [businessSlug, syncHistory]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, pending]);
 
-  // Near-real-time staff replies while handed off
   useEffect(() => {
     if (!externalId || status !== "HUMAN" || pending) return;
 
     const tick = async () => {
       try {
         const res = await fetch(
-          `/api/chat?externalId=${encodeURIComponent(externalId)}`,
+          `/api/chat?externalId=${encodeURIComponent(externalId)}&businessSlug=${encodeURIComponent(businessSlug)}`,
         );
         if (!res.ok) return;
         const chat = await res.json();
@@ -193,7 +218,7 @@ export function ChatClient({ businessName }: { businessName: string }) {
 
     const timer = window.setInterval(tick, 3000);
     return () => window.clearInterval(timer);
-  }, [externalId, status, pending]);
+  }, [externalId, status, pending, businessSlug]);
 
   const statusLabel = useMemo(() => {
     if (status === "HUMAN") return "Human agent";
@@ -235,6 +260,7 @@ export function ChatClient({ businessName }: { businessName: string }) {
           message: text,
           customerName: name || undefined,
           customerPhone: phone || undefined,
+          businessSlug,
         }),
       });
 
@@ -292,10 +318,13 @@ export function ChatClient({ businessName }: { businessName: string }) {
   }
 
   return (
-    <div className="mx-auto flex h-[min(720px,calc(100vh-6rem))] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#1f2a24] bg-[#0b1410] shadow-2xl shadow-black/40">
-      <header className="flex items-center gap-3 border-b border-white/5 bg-[#075e54] px-4 py-3 text-white">
+    <div className="animate-soft-in flex h-full min-h-0 w-full flex-col overflow-hidden border-[var(--card-border)] bg-[var(--chat-shell)] shadow-2xl shadow-black/20 sm:rounded-2xl sm:border">
+      <header
+        className="flex items-center gap-3 px-4 py-3 text-white"
+        style={{ background: "var(--chat-header)" }}
+      >
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">
-          NC
+          {initials(businessName) || "BK"}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold tracking-tight">{businessName}</p>
@@ -317,27 +346,28 @@ export function ChatClient({ businessName }: { businessName: string }) {
         </span>
       </header>
 
-      <div className="flex gap-2 border-b border-white/5 bg-[#0f1c17] px-3 py-2">
+      <div className="flex gap-2 border-b border-black/5 bg-[var(--surface)] px-3 py-2 dark:border-white/5">
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Your name"
-          className="w-1/2 rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-xs text-white outline-none placeholder:text-white/40"
+          className="w-1/2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-2 py-2 text-xs outline-none placeholder:text-[var(--muted)]"
         />
         <input
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
           placeholder="Phone"
-          className="w-1/2 rounded-lg border border-white/10 bg-black/20 px-2 py-1.5 text-xs text-white outline-none placeholder:text-white/40"
+          className="w-1/2 rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-2 py-2 text-xs outline-none placeholder:text-[var(--muted)]"
         />
       </div>
 
       <div className="chat-wallpaper flex-1 space-y-2 overflow-y-auto px-3 py-4">
         {messages.length === 0 && (
-          <div className="mx-auto max-w-[85%] rounded-lg bg-[#202c26] px-3 py-2 text-center text-xs text-white/70">
-            Say hi to book a haircut, check prices, or ask for a human.
+          <div className="mx-auto max-w-[85%] rounded-lg bg-[var(--chat-theirs)] px-3 py-2 text-center text-xs text-[var(--muted)]">
+            {hint ||
+              "Say hi to book a service, check prices, or ask for a human."}
             {agentMode === "demo" && (
-              <span className="mt-1 block text-amber-200/80">
+              <span className="mt-1 block text-amber-700 dark:text-amber-200/80">
                 Demo mode — add an API key for natural language AI.
               </span>
             )}
@@ -350,7 +380,7 @@ export function ChatClient({ businessName }: { businessName: string }) {
             return (
               <div
                 key={m.id}
-                className="mx-auto max-w-[90%] rounded-md bg-black/30 px-2 py-1 text-center text-[11px] text-white/60"
+                className="mx-auto max-w-[90%] rounded-md bg-black/10 px-2 py-1 text-center text-[11px] text-[var(--muted)] dark:bg-black/30"
               >
                 {m.content}
               </div>
@@ -361,23 +391,28 @@ export function ChatClient({ businessName }: { businessName: string }) {
               key={m.id}
               className={`flex ${mine ? "justify-end" : "justify-start"}`}
             >
-              <div className="max-w-[80%] space-y-2">
+              <div className="max-w-[82%] space-y-2 sm:max-w-[80%]">
                 {(m.content || m.streaming) && (
                   <div
-                    className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed shadow ${
+                    className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-sm leading-relaxed shadow-sm ${
                       mine
-                        ? "rounded-br-sm bg-[#005c4b] text-white"
-                        : "rounded-bl-sm bg-[#202c26] text-white/95"
+                        ? "rounded-br-sm text-white"
+                        : "rounded-bl-sm text-[var(--foreground)]"
                     }`}
+                    style={{
+                      background: mine
+                        ? "var(--chat-mine)"
+                        : "var(--chat-theirs)",
+                    }}
                   >
                     {!mine && m.role === "STAFF" && (
-                      <p className="mb-1 text-[10px] uppercase tracking-wide text-emerald-300/80">
+                      <p className="mb-1 text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-300/80">
                         Staff
                       </p>
                     )}
                     {m.content}
                     {m.streaming && (
-                      <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-white/70 align-middle" />
+                      <span className="ml-0.5 inline-block h-3 w-1.5 animate-pulse bg-current/70 align-middle" />
                     )}
                   </div>
                 )}
@@ -390,19 +425,21 @@ export function ChatClient({ businessName }: { businessName: string }) {
       </div>
 
       {error && (
-        <p className="bg-red-950/50 px-3 py-1 text-xs text-red-300">{error}</p>
+        <p className="bg-red-50 px-3 py-1 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+          {error}
+        </p>
       )}
 
       <form
         onSubmit={onSubmit}
-        className="flex items-end gap-2 border-t border-white/5 bg-[#0f1c17] p-3"
+        className="safe-pb flex items-end gap-2 border-t border-[var(--card-border)] bg-[var(--surface)] p-3"
       >
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
           rows={1}
           placeholder="Type a message"
-          className="max-h-28 min-h-[42px] flex-1 resize-none rounded-xl border border-white/10 bg-[#1a2721] px-3 py-2.5 text-sm text-white outline-none placeholder:text-white/40"
+          className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl border border-[var(--card-border)] bg-[var(--card)] px-3 py-2.5 text-sm outline-none placeholder:text-[var(--muted)]"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -413,7 +450,7 @@ export function ChatClient({ businessName }: { businessName: string }) {
         <button
           type="submit"
           disabled={pending || !input.trim()}
-          className="rounded-xl bg-[#00a884] px-4 py-2.5 text-sm font-semibold text-[#04140f] disabled:opacity-40"
+          className="min-h-[44px] rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-fg)] disabled:opacity-40"
         >
           Send
         </button>
