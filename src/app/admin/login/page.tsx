@@ -1,6 +1,8 @@
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 import { signIn } from "@/lib/auth";
+import { safeCallbackPath } from "@/lib/security/env";
+import { rateLimit } from "@/lib/security/rate-limit";
 
 export default async function AdminLoginPage({
   searchParams,
@@ -8,14 +10,29 @@ export default async function AdminLoginPage({
   searchParams: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
   const params = await searchParams;
+  const callbackUrl = safeCallbackPath(params.callbackUrl);
 
   async function login(formData: FormData) {
     "use server";
+    const email = String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase();
+    const limited = rateLimit({
+      key: `login:${email || "unknown"}`,
+      limit: 10,
+      windowMs: 15 * 60_000,
+    });
+    if (!limited.ok) {
+      redirect("/admin/login?error=CredentialsSignin");
+    }
+
     try {
       await signIn("credentials", {
-        email: String(formData.get("email") ?? ""),
+        email,
         password: String(formData.get("password") ?? ""),
-        redirectTo: params.callbackUrl || "/admin",
+        redirectTo: safeCallbackPath(
+          String(formData.get("callbackUrl") || callbackUrl),
+        ),
       });
     } catch (error) {
       if (error instanceof AuthError) {
@@ -33,20 +50,21 @@ export default async function AdminLoginPage({
       >
         <h1 className="text-xl font-semibold text-stone-900">Staff login</h1>
         <p className="mt-1 text-sm text-stone-500">
-          Demo: admin@bookly.demo / booklyadmin
+          Local demo defaults are in README — not prefilled here.
         </p>
         {params.error && (
           <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
             Invalid email or password
           </p>
         )}
+        <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <label className="mt-5 block text-sm text-stone-700">
           Email
           <input
             name="email"
             type="email"
             required
-            defaultValue="admin@bookly.demo"
+            autoComplete="username"
             className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 outline-none focus:border-stone-500"
           />
         </label>
@@ -56,7 +74,7 @@ export default async function AdminLoginPage({
             name="password"
             type="password"
             required
-            defaultValue="booklyadmin"
+            autoComplete="current-password"
             className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 outline-none focus:border-stone-500"
           />
         </label>

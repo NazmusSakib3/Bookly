@@ -11,6 +11,7 @@ import {
   findBookingCard,
 } from "@/lib/booking/confirmation";
 import { ChannelType, ConversationStatus, MessageRole } from "@prisma/client";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 /** Allow enough time for tool-calling loops on Vercel (Pro+; Hobby may still cap lower). */
 export const maxDuration = 60;
@@ -41,6 +42,21 @@ function encodeSse(event: StreamEvent): Uint8Array {
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimit({
+    key: clientKey(request, "chat"),
+    limit: 40,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   let parsedBody: z.infer<typeof bodySchema>;
   try {
     const json = await request.json();
@@ -66,7 +82,8 @@ export async function POST(request: Request) {
 
         const conversation = await prisma.conversation.upsert({
           where: {
-            channel_externalId: {
+            businessId_channel_externalId: {
+              businessId: business.id,
               channel: ChannelType.WEBCHAT,
               externalId,
             },
@@ -84,6 +101,11 @@ export async function POST(request: Request) {
             ...(customerPhone ? { customerPhone } : {}),
           },
         });
+
+        if (conversation.businessId !== business.id) {
+          send({ type: "error", error: "Conversation not found" });
+          return;
+        }
 
         const userMessage = await prisma.message.create({
           data: {
@@ -156,10 +178,7 @@ export async function POST(request: Request) {
         console.error("[chat]", error);
         send({
           type: "error",
-          error:
-            error instanceof Error
-              ? error.message
-              : "Failed to process message",
+          error: "Failed to process message",
         });
       } finally {
         controller.close();
@@ -188,6 +207,21 @@ async function sendChunked(
 }
 
 export async function GET(request: Request) {
+  const limited = rateLimit({
+    key: clientKey(request, "chat-get"),
+    limit: 120,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const externalId = searchParams.get("externalId");
   const businessSlug = searchParams.get("businessSlug");
@@ -199,7 +233,8 @@ export async function GET(request: Request) {
 
   const conversation = await prisma.conversation.findUnique({
     where: {
-      channel_externalId: {
+      businessId_channel_externalId: {
+        businessId: business.id,
         channel: ChannelType.WEBCHAT,
         externalId,
       },
@@ -209,7 +244,7 @@ export async function GET(request: Request) {
     },
   });
 
-  if (!conversation || conversation.businessId !== business.id) {
+  if (!conversation) {
     return NextResponse.json({
       messages: [],
       status: "BOT",

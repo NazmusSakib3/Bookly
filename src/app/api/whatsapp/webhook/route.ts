@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { handleInboundChannelMessage } from "@/lib/channels/inbound";
 import { getWhatsAppConfig } from "@/lib/channels/whatsapp";
 import { logStructured } from "@/lib/observability/metrics";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
+import { isRelaxedRuntime } from "@/lib/security/env";
 
 export const maxDuration = 60;
 
@@ -10,15 +12,15 @@ export const maxDuration = 60;
  * WhatsApp inbound webhook.
  *
  * Supports:
- * - Twilio WhatsApp sandbox/production (form-urlencoded POST)
+ * - Twilio WhatsApp sandbox/production (form-urlencoded POST) with signature check
  * - Meta Cloud API verify challenge (GET hub.mode / hub.verify_token / hub.challenge)
- * - JSON stub for local tests: { from, text, name? }
+ * - JSON stub for local tests only when WHATSAPP_ALLOW_JSON_STUB=true (or non-prod)
  *
  * Env:
  * - TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_WHATSAPP_FROM for outbound
  * - WHATSAPP_VERIFY_TOKEN for Meta GET verification
- * - TWILIO_AUTH_TOKEN also used optionally for X-Twilio-Signature checks when
- *   TWILIO_VALIDATE_SIGNATURE=true
+ * - TWILIO_AUTH_TOKEN used for X-Twilio-Signature (required for Twilio POSTs)
+ * - WHATSAPP_ALLOW_JSON_STUB=true to allow unauthenticated JSON POSTs (local only)
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -35,11 +37,26 @@ export async function GET(request: Request) {
     ok: true,
     channel: "whatsapp",
     configured: Boolean(getWhatsAppConfig()),
-    hint: "POST Twilio form fields or JSON { from, text }",
+    hint: "POST Twilio form fields (signed). JSON stub only when WHATSAPP_ALLOW_JSON_STUB=true.",
   });
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimit({
+    key: clientKey(request, "whatsapp"),
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   try {
     const contentType = request.headers.get("content-type") || "";
     let from = "";
@@ -52,13 +69,23 @@ export async function POST(request: Request) {
       text = String(form.get("Body") || "").trim();
       name = String(form.get("ProfileName") || "") || undefined;
 
-      if (process.env.TWILIO_VALIDATE_SIGNATURE === "true") {
-        const valid = validateTwilioSignature(request, form);
-        if (!valid) {
-          return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
-        }
+      const valid = validateTwilioSignature(request, form);
+      if (!valid) {
+        return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
       }
     } else {
+      const allowJsonStub =
+        process.env.WHATSAPP_ALLOW_JSON_STUB === "true" || isRelaxedRuntime();
+      if (!allowJsonStub) {
+        return NextResponse.json(
+          {
+            error:
+              "JSON stub disabled. Use signed Twilio form POSTs, or set WHATSAPP_ALLOW_JSON_STUB=true for local tests.",
+          },
+          { status: 403 },
+        );
+      }
+
       const json = (await request.json()) as {
         from?: string;
         From?: string;
@@ -87,7 +114,6 @@ export async function POST(request: Request) {
       customerPhone: externalId,
     });
 
-    // Twilio expects 200 quickly; reply is sent via channel.send.
     return NextResponse.json({
       ok: true,
       conversationId: result.conversationId,
@@ -100,10 +126,7 @@ export async function POST(request: Request) {
       detail: error instanceof Error ? error.message : "unknown",
     });
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Webhook handler failed",
-      },
+      { error: "Webhook handler failed" },
       { status: 500 },
     );
   }
@@ -127,10 +150,7 @@ function validateTwilioSignature(
   const expected = createHmac("sha1", token).update(data, "utf8").digest("base64");
 
   try {
-    return timingSafeEqual(
-      Buffer.from(expected),
-      Buffer.from(signature),
-    );
+    return timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
   } catch {
     return false;
   }

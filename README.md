@@ -81,7 +81,7 @@ Local businesses still take bookings over WhatsApp/DMs. Availability lives in so
 1. Per-business RBAC (not just a demo switcher).
 2. Durable metrics (ClickHouse / Axiom) and stricter eval gates.
 3. Calendar sync (Google) and deposit payments.
-4. Production WhatsApp templates + signature verification by default.
+4. Production WhatsApp templates / Meta Business verification beyond sandbox.
 
 ## Stack
 
@@ -127,7 +127,7 @@ npm run dev
 - Landing: [http://localhost:3000](http://localhost:3000)
 - Salon chat: [http://localhost:3000/chat?biz=northshore-cuts](http://localhost:3000/chat?biz=northshore-cuts)
 - Gym chat: [http://localhost:3000/chat?biz=iron-lane-fitness](http://localhost:3000/chat?biz=iron-lane-fitness)
-- Admin: [http://localhost:3000/admin](http://localhost:3000/admin) — `admin@bookly.demo` / `booklyadmin`
+- Admin: [http://localhost:3000/admin](http://localhost:3000/admin) — local seed defaults `admin@bookly.demo` / `booklyadmin` (override with `ADMIN_PASSWORD`; required non-default in production seed)
 
 ## OpenAI / OpenRouter vs demo mode
 
@@ -151,8 +151,8 @@ Agent turns and tools emit structured JSON logs (`tool_call`, `agent_turn`, `esc
 Live snapshot (process-local; resets on restart):
 
 ```bash
+# Requires an authenticated admin session cookie
 curl -s http://localhost:3000/api/metrics | jq .rates
-# { "escalateRate": 0.06, "autonomousRate": 0.94, "autonomousPct": "94.0%" }
 ```
 
 ## WhatsApp adapter
@@ -164,7 +164,8 @@ curl -s http://localhost:3000/api/metrics | jq .rates
    - `TWILIO_WHATSAPP_FROM` (e.g. `whatsapp:+14155238886`)
 3. Point the sandbox “When a message comes in” webhook to:
    `https://<your-host>/api/whatsapp/webhook`
-4. Local dry-run without Twilio credentials still accepts POSTs and logs a `whatsapp_dry_run` send.
+4. Twilio form POSTs **require** a valid `X-Twilio-Signature`. JSON stub POSTs are allowed only in development/test, or when `WHATSAPP_ALLOW_JSON_STUB=true`.
+5. Set `BOOKLY_API_TOKEN` on Vercel so `/api/bookings` is not public.
 
 Meta Cloud API verify is also supported on `GET` with `WHATSAPP_VERIFY_TOKEN`.
 

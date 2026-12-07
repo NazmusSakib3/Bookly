@@ -127,7 +127,7 @@ model Conversation {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
-  @@unique([channel, externalId])
+  @@unique([businessId, channel, externalId])
   @@index([businessId, status])
 }
 

@@ -28,6 +28,14 @@ const gymHours: WorkingHours = {
 async function main() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@bookly.demo").toLowerCase();
   const password = process.env.ADMIN_PASSWORD ?? "booklyadmin";
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!process.env.ADMIN_PASSWORD || password === "booklyadmin")
+  ) {
+    throw new Error(
+      "Refusing to seed: set a non-default ADMIN_PASSWORD in production.",
+    );
+  }
   const passwordHash = await bcrypt.hash(password, 10);
 
   await prisma.message.deleteMany();

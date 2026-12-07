@@ -69,6 +69,7 @@ export async function createService(formData: FormData) {
 export async function updateService(formData: FormData) {
   await requireAdmin();
   const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -79,8 +80,8 @@ export async function updateService(formData: FormData) {
 
   if (!id || !name) throw new Error("Invalid service data");
 
-  await prisma.service.update({
-    where: { id },
+  const result = await prisma.service.updateMany({
+    where: { id, businessId: business.id },
     data: {
       name,
       description: description || null,
@@ -89,22 +90,25 @@ export async function updateService(formData: FormData) {
       active,
     },
   });
+  if (result.count === 0) throw new Error("Service not found");
 
-  revalidateAdmin(biz);
+  revalidateAdmin(business.slug);
 }
 
 export async function deleteService(formData: FormData) {
   await requireAdmin();
   const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Missing id");
 
-  await prisma.service.update({
-    where: { id },
+  const result = await prisma.service.updateMany({
+    where: { id, businessId: business.id },
     data: { active: false },
   });
+  if (result.count === 0) throw new Error("Service not found");
 
-  revalidateAdmin(biz);
+  revalidateAdmin(business.slug);
 }
 
 export async function createStaff(formData: FormData) {
@@ -131,6 +135,7 @@ export async function createStaff(formData: FormData) {
 export async function updateStaff(formData: FormData) {
   await requireAdmin();
   const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const roleTitle = String(formData.get("roleTitle") ?? "").trim();
@@ -152,8 +157,8 @@ export async function updateStaff(formData: FormData) {
     "6": saturday ? [["10:00", "16:00"]] : [],
   };
 
-  await prisma.staff.update({
-    where: { id },
+  const result = await prisma.staff.updateMany({
+    where: { id, businessId: business.id },
     data: {
       name,
       roleTitle: roleTitle || null,
@@ -161,27 +166,31 @@ export async function updateStaff(formData: FormData) {
       workingHours: hours,
     },
   });
+  if (result.count === 0) throw new Error("Staff not found");
 
-  revalidateAdmin(biz);
+  revalidateAdmin(business.slug);
 }
 
 export async function deleteStaff(formData: FormData) {
   await requireAdmin();
   const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Missing id");
 
-  await prisma.staff.update({
-    where: { id },
+  const result = await prisma.staff.updateMany({
+    where: { id, businessId: business.id },
     data: { active: false },
   });
+  if (result.count === 0) throw new Error("Staff not found");
 
-  revalidateAdmin(biz);
+  revalidateAdmin(business.slug);
 }
 
 export async function updateBookingStatus(formData: FormData) {
   await requireAdmin();
   const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
   if (
@@ -191,12 +200,13 @@ export async function updateBookingStatus(formData: FormData) {
     throw new Error("Invalid booking status");
   }
 
-  await prisma.booking.update({
-    where: { id },
+  const result = await prisma.booking.updateMany({
+    where: { id, businessId: business.id },
     data: {
       status: status as "CONFIRMED" | "CANCELLED" | "COMPLETED" | "PENDING",
     },
   });
+  if (result.count === 0) throw new Error("Booking not found");
 
-  revalidateAdmin(biz);
+  revalidateAdmin(business.slug);
 }

@@ -226,25 +226,33 @@ export async function createBookingSafe(params: {
 
 export async function cancelBookingSafe(params: {
   businessId: string;
-  bookingId?: string;
+  bookingId: string;
+  /** Optional verification — when set, must match the booking phone. */
   customerPhone?: string;
 }) {
+  if (!params.bookingId?.trim()) {
+    return { error: "bookingId required" as const };
+  }
+
   const booking = await prisma.booking.findFirst({
     where: {
+      id: params.bookingId,
       businessId: params.businessId,
       status: { in: ACTIVE_STATUSES },
-      ...(params.bookingId
-        ? { id: params.bookingId }
-        : params.customerPhone
-          ? { customerPhone: params.customerPhone }
-          : { id: "__missing__" }),
     },
     include: { service: true, staff: true },
-    orderBy: { startsAt: "asc" },
   });
 
   if (!booking) {
     return { error: "No matching active booking found" as const };
+  }
+
+  if (
+    params.customerPhone &&
+    booking.customerPhone.replace(/\D/g, "") !==
+      params.customerPhone.replace(/\D/g, "")
+  ) {
+    return { error: "Phone does not match booking" as const };
   }
 
   const updated = await prisma.booking.update({

@@ -28,7 +28,8 @@ export async function handleInboundChannelMessage(message: InboundMessage) {
 
   const conversation = await prisma.conversation.upsert({
     where: {
-      channel_externalId: {
+      businessId_channel_externalId: {
+        businessId: business.id,
         channel,
         externalId: message.externalId,
       },

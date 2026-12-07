@@ -179,9 +179,10 @@ export function createBookingTools(ctx: {
     }),
 
     cancelBooking: tool({
-      description: "Cancel a booking by id, or by customer phone + upcoming time.",
+      description:
+        "Cancel a booking by bookingId. Optionally pass customerPhone to verify ownership.",
       inputSchema: z.object({
-        bookingId: z.string().optional(),
+        bookingId: z.string().min(1),
         customerPhone: z.string().optional(),
       }),
       execute: async ({ bookingId, customerPhone }) =>

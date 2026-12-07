@@ -5,10 +5,12 @@ import {
   cancelBookingSafe,
   createBookingSafe,
 } from "@/lib/booking/availability";
+import { isRelaxedRuntime } from "@/lib/security/env";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 /**
  * Small booking API used for e2e tests and integrations.
- * If BOOKLY_API_TOKEN is set, require Authorization: Bearer <token>.
+ * Requires Authorization: Bearer <BOOKLY_API_TOKEN> outside development/test.
  */
 const createSchema = z.object({
   action: z.literal("create"),
@@ -23,18 +25,36 @@ const createSchema = z.object({
 
 const cancelSchema = z.object({
   action: z.literal("cancel"),
-  bookingId: z.string().optional(),
+  bookingId: z.string().min(1),
   customerPhone: z.string().optional(),
 });
 
 function authorize(request: Request): boolean {
   const expected = process.env.BOOKLY_API_TOKEN?.trim();
-  if (!expected) return true;
+  if (!expected) {
+    // Fail closed on deployed/production runtimes.
+    return isRelaxedRuntime();
+  }
   const header = request.headers.get("authorization") || "";
   return header === `Bearer ${expected}`;
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimit({
+    key: clientKey(request, "bookings"),
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limited.retryAfterSec) },
+      },
+    );
+  }
+
   if (!authorize(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -80,11 +100,8 @@ export async function POST(request: Request) {
     if (body?.action === "cancel") {
       const parsed = cancelSchema.safeParse(body);
       if (!parsed.success) {
-        return NextResponse.json({ error: "Invalid cancel body" }, { status: 400 });
-      }
-      if (!parsed.data.bookingId && !parsed.data.customerPhone) {
         return NextResponse.json(
-          { error: "bookingId or customerPhone required" },
+          { error: "Invalid cancel body — bookingId required" },
           { status: 400 },
         );
       }

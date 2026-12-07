@@ -67,7 +67,7 @@ export function InboxClient({
     const res = await fetch("/api/admin/handoff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, businessSlug }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
