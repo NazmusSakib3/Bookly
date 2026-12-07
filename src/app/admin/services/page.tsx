@@ -5,8 +5,13 @@ import type { WorkingHours } from "@/lib/booking/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminServicesPage() {
-  const business = await getDemoBusiness();
+export default async function AdminServicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ biz?: string }>;
+}) {
+  const params = await searchParams;
+  const business = await getDemoBusiness(params.biz);
   const [services, staff] = await Promise.all([
     prisma.service.findMany({
       where: { businessId: business.id },
@@ -21,12 +26,16 @@ export default async function AdminServicesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Services & staff</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Services & staff
+        </h1>
         <p className="text-sm text-stone-500">
-          Edit the catalog the booking agent uses for availability and pricing
+          {business.name} — catalog the booking agent uses for availability and
+          pricing
         </p>
       </div>
       <ServicesStaffManager
+        businessSlug={business.slug}
         services={services}
         staff={staff.map((s) => ({
           ...s,

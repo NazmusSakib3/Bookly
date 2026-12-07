@@ -5,8 +5,13 @@ import { ConversationStatus, HandoffStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminInboxPage() {
-  const business = await getDemoBusiness();
+export default async function AdminInboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ biz?: string }>;
+}) {
+  const params = await searchParams;
+  const business = await getDemoBusiness(params.biz);
   const conversations = await prisma.conversation.findMany({
     where: {
       businessId: business.id,
@@ -50,10 +55,10 @@ export default async function AdminInboxPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Handoff inbox</h1>
         <p className="text-sm text-stone-500">
-          Conversations escalated from the booking agent
+          {business.name} — conversations escalated from the booking agent
         </p>
       </div>
-      <InboxClient conversations={payload} />
+      <InboxClient conversations={payload} businessSlug={business.slug} />
     </div>
   );
 }

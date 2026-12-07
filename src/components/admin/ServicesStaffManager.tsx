@@ -37,9 +37,11 @@ function weekdayWindow(hours: WorkingHours): { start: string; end: string; satur
 }
 
 export function ServicesStaffManager({
+  businessSlug,
   services,
   staff,
 }: {
+  businessSlug: string;
   services: ServiceRow[];
   staff: StaffRow[];
 }) {
@@ -56,6 +58,7 @@ export function ServicesStaffManager({
           action={createService}
           className="grid gap-2 rounded-xl border border-dashed border-stone-300 bg-white p-4 sm:grid-cols-5"
         >
+          <input type="hidden" name="businessSlug" value={businessSlug} />
           <input
             name="name"
             required
@@ -103,6 +106,7 @@ export function ServicesStaffManager({
               }`}
             >
               <form action={updateService} className="space-y-2">
+                <input type="hidden" name="businessSlug" value={businessSlug} />
                 <input type="hidden" name="id" value={s.id} />
                 <div className="flex gap-2">
                   <input
@@ -151,6 +155,7 @@ export function ServicesStaffManager({
                 </div>
               </form>
               <form action={deleteService} className="mt-2">
+                <input type="hidden" name="businessSlug" value={businessSlug} />
                 <input type="hidden" name="id" value={s.id} />
                 <button
                   type="submit"
@@ -173,6 +178,7 @@ export function ServicesStaffManager({
           action={createStaff}
           className="flex flex-wrap gap-2 rounded-xl border border-dashed border-stone-300 bg-white p-4"
         >
+          <input type="hidden" name="businessSlug" value={businessSlug} />
           <input
             name="name"
             required
@@ -203,6 +209,7 @@ export function ServicesStaffManager({
                 }`}
               >
                 <form action={updateStaff} className="space-y-2">
+                  <input type="hidden" name="businessSlug" value={businessSlug} />
                   <input type="hidden" name="id" value={s.id} />
                   <input
                     name="name"
@@ -259,6 +266,7 @@ export function ServicesStaffManager({
                   </button>
                 </form>
                 <form action={deleteStaff} className="mt-2">
+                  <input type="hidden" name="businessSlug" value={businessSlug} />
                   <input type="hidden" name="id" value={s.id} />
                   <button
                     type="submit"

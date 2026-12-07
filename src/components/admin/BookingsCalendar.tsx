@@ -30,8 +30,10 @@ const PX_PER_MIN = 1.2;
 
 export function BookingsCalendar({
   bookings,
+  businessSlug,
 }: {
   bookings: CalendarBooking[];
+  businessSlug: string;
 }) {
   const [anchor, setAnchor] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
   const [view, setView] = useState<"week" | "day">("week");
@@ -233,6 +235,7 @@ export function BookingsCalendar({
             </div>
             <div className="flex gap-2">
               <form action={updateBookingStatus}>
+                <input type="hidden" name="businessSlug" value={businessSlug} />
                 <input type="hidden" name="id" value={selected.id} />
                 <input type="hidden" name="status" value="COMPLETED" />
                 <button
@@ -243,6 +246,7 @@ export function BookingsCalendar({
                 </button>
               </form>
               <form action={updateBookingStatus}>
+                <input type="hidden" name="businessSlug" value={businessSlug} />
                 <input type="hidden" name="id" value={selected.id} />
                 <input type="hidden" name="status" value="CANCELLED" />
                 <button

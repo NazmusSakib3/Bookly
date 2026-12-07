@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bookly
+          POSTGRES_PASSWORD: bookly
+          POSTGRES_DB: bookly
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bookly -d bookly"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://bookly:bookly@localhost:5432/bookly
+      AUTH_SECRET: ci-test-secret-not-for-production
+      ADMIN_EMAIL: admin@bookly.demo
+      ADMIN_PASSWORD: booklyadmin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Schema + constraints + seed
+        run: |
+          npx prisma db push --accept-data-loss
+          npm run db:constraints
+          npm run db:seed
+
+      - name: Unit + API tests
+        run: npm test
+
+      - name: Agent evals (keyless demo path)
+        run: npm run eval

@@ -14,8 +14,9 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const summaryOnly = searchParams.get("summary") === "1";
+  const businessSlug = searchParams.get("businessSlug");
 
-  const business = await getDemoBusiness();
+  const business = await getDemoBusiness(businessSlug);
 
   const openCount = await prisma.handoff.count({
     where: {

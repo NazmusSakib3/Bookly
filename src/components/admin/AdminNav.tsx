@@ -1,29 +1,62 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { signOut } from "@/lib/auth";
+import { AdminBusinessSwitcher } from "@/components/admin/AdminBusinessSwitcher";
 import { UnreadInboxBadge } from "@/components/admin/UnreadInboxBadge";
+import { adminHref } from "@/lib/admin-biz";
 
-export function AdminNav({ email }: { email?: string | null }) {
+type BizOption = {
+  slug: string;
+  name: string;
+};
+
+export function AdminNav({
+  email,
+  businesses,
+  biz,
+}: {
+  email?: string | null;
+  businesses: BizOption[];
+  biz: string;
+}) {
   return (
     <header className="border-b border-stone-200 bg-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <div className="flex items-center gap-6">
-          <Link href="/admin" className="font-semibold tracking-tight text-stone-900">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          <Link
+            href={adminHref("/admin", biz)}
+            className="font-semibold tracking-tight text-stone-900"
+          >
             Bookly Admin
           </Link>
-          <nav className="flex gap-4 text-sm text-stone-600">
-            <Link href="/admin" className="hover:text-stone-900">
+          <nav className="flex flex-wrap items-center gap-3 text-sm text-stone-600 sm:gap-4">
+            <Link
+              href={adminHref("/admin", biz)}
+              className="hover:text-stone-900"
+            >
               Bookings
             </Link>
-            <UnreadInboxBadge />
-            <Link href="/admin/services" className="hover:text-stone-900">
+            <Suspense fallback={<span>Inbox</span>}>
+              <UnreadInboxBadge businessSlug={biz} />
+            </Suspense>
+            <Link
+              href={adminHref("/admin/services", biz)}
+              className="hover:text-stone-900"
+            >
               Services
             </Link>
-            <Link href="/chat" className="hover:text-stone-900">
+            <Link
+              href={`/chat?biz=${encodeURIComponent(biz)}`}
+              className="hover:text-stone-900"
+            >
               Demo chat
             </Link>
           </nav>
         </div>
-        <div className="flex items-center gap-3 text-sm text-stone-500">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-stone-500">
+          <Suspense fallback={null}>
+            <AdminBusinessSwitcher businesses={businesses} />
+          </Suspense>
           <span className="hidden sm:inline">{email}</span>
           <form
             action={async () => {

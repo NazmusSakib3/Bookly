@@ -21,8 +21,10 @@ type Conversation = {
 
 export function InboxClient({
   conversations: initialConversations,
+  businessSlug,
 }: {
   conversations: Conversation[];
+  businessSlug: string;
 }) {
   const [conversations, setConversations] =
     useState<Conversation[]>(initialConversations);
@@ -35,7 +37,10 @@ export function InboxClient({
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/admin/inbox", { cache: "no-store" });
+    const res = await fetch(
+      `/api/admin/inbox?businessSlug=${encodeURIComponent(businessSlug)}`,
+      { cache: "no-store" },
+    );
     if (!res.ok) return;
     const data = await res.json();
     const next: Conversation[] = data.conversations ?? [];
@@ -44,7 +49,7 @@ export function InboxClient({
       if (current && next.some((c) => c.id === current)) return current;
       return next[0]?.id ?? null;
     });
-  }, []);
+  }, [businessSlug]);
 
   useEffect(() => {
     setConversations(initialConversations);

@@ -12,7 +12,7 @@ Portfolio MVP: an AI booking agent for local businesses. Demo tenants: salon **N
   <a href="docs/demo/bookly-demo.mp4">Download the Bookly demo video</a>
 </video>
 
-Demo covers: landing → pick salon or gym → AI chat booking → confirmation card → admin week calendar → services/staff CRUD.
+Demo covers: landing → salon booking + handoff → gym chat → admin calendar → inbox → gym services (admin `?biz=` switcher).
 
 ## Architecture
 
@@ -74,12 +74,12 @@ Local businesses still take bookings over WhatsApp/DMs. Availability lives in so
 - **Streaming + tools on Hobby Vercel** can still hit duration limits; demo fallback keeps the portfolio link usable.
 - **In-process metrics** (`/api/metrics`) reset on cold starts — fine for demos, not a warehouse.
 - **Twilio sandbox** proves the send path; production WhatsApp templates / Meta verification are out of scope.
-- **Admin stays on the primary business** for the MVP dashboard; chat is multi-business via `?biz=`.
+- **Demo admin shares one login** across tenants; switcher is `?biz=` (no per-business RBAC yet).
 
 ### What I’d do next
 
-1. Per-business admin switcher and RBAC.
-2. Durable metrics (ClickHouse / Axiom) and eval gates in CI.
+1. Per-business RBAC (not just a demo switcher).
+2. Durable metrics (ClickHouse / Axiom) and stricter eval gates.
 3. Calendar sync (Google) and deposit payments.
 4. Production WhatsApp templates + signature verification by default.
 

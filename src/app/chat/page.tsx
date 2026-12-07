@@ -25,7 +25,10 @@ export default async function ChatPage({
         </Link>
         <div className="flex items-center gap-2">
           <ThemeToggle className="border-[var(--card-border)] text-[var(--foreground)] hover:bg-[var(--surface)]" />
-          <Link href="/admin" className="hidden hover:opacity-100 sm:inline">
+          <Link
+            href={`/admin?biz=${encodeURIComponent(business.slug)}`}
+            className="hidden hover:opacity-100 sm:inline"
+          >
             Staff admin
           </Link>
         </div>

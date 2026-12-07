@@ -4,8 +4,13 @@ import { BookingsCalendar } from "@/components/admin/BookingsCalendar";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminBookingsPage() {
-  const business = await getDemoBusiness();
+export default async function AdminBookingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ biz?: string }>;
+}) {
+  const params = await searchParams;
+  const business = await getDemoBusiness(params.biz);
   const bookings = await prisma.booking.findMany({
     where: { businessId: business.id },
     include: { service: true, staff: true },
@@ -33,7 +38,7 @@ export default async function AdminBookingsPage() {
           {business.name} — week/day calendar
         </p>
       </div>
-      <BookingsCalendar bookings={payload} />
+      <BookingsCalendar bookings={payload} businessSlug={business.slug} />
     </div>
   );
 }

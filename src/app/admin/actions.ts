@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { getDemoBusiness } from "@/lib/business";
+import { adminHref } from "@/lib/admin-biz";
 import type { WorkingHours } from "@/lib/booking/types";
 
 async function requireAdmin() {
@@ -12,6 +13,20 @@ async function requireAdmin() {
     throw new Error("Unauthorized");
   }
   return session;
+}
+
+function bizFromForm(formData: FormData) {
+  const slug = String(formData.get("businessSlug") ?? "").trim();
+  return slug || null;
+}
+
+function revalidateAdmin(biz?: string | null) {
+  revalidatePath(adminHref("/admin", biz));
+  revalidatePath(adminHref("/admin/services", biz));
+  revalidatePath(adminHref("/admin/inbox", biz));
+  revalidatePath("/admin");
+  revalidatePath("/admin/services");
+  revalidatePath("/admin/inbox");
 }
 
 const defaultHours: WorkingHours = {
@@ -26,7 +41,8 @@ const defaultHours: WorkingHours = {
 
 export async function createService(formData: FormData) {
   await requireAdmin();
-  const business = await getDemoBusiness();
+  const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const durationMin = Number(formData.get("durationMin") ?? 30);
@@ -47,17 +63,19 @@ export async function createService(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(business.slug);
 }
 
 export async function updateService(formData: FormData) {
   await requireAdmin();
+  const biz = bizFromForm(formData);
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const durationMin = Number(formData.get("durationMin") ?? 30);
   const price = Number(formData.get("price") ?? 0);
-  const active = formData.get("active") === "on" || formData.get("active") === "true";
+  const active =
+    formData.get("active") === "on" || formData.get("active") === "true";
 
   if (!id || !name) throw new Error("Invalid service data");
 
@@ -72,11 +90,12 @@ export async function updateService(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(biz);
 }
 
 export async function deleteService(formData: FormData) {
   await requireAdmin();
+  const biz = bizFromForm(formData);
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Missing id");
 
@@ -85,12 +104,13 @@ export async function deleteService(formData: FormData) {
     data: { active: false },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(biz);
 }
 
 export async function createStaff(formData: FormData) {
   await requireAdmin();
-  const business = await getDemoBusiness();
+  const biz = bizFromForm(formData);
+  const business = await getDemoBusiness(biz);
   const name = String(formData.get("name") ?? "").trim();
   const roleTitle = String(formData.get("roleTitle") ?? "").trim();
   if (!name) throw new Error("Name required");
@@ -105,15 +125,17 @@ export async function createStaff(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(business.slug);
 }
 
 export async function updateStaff(formData: FormData) {
   await requireAdmin();
+  const biz = bizFromForm(formData);
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   const roleTitle = String(formData.get("roleTitle") ?? "").trim();
-  const active = formData.get("active") === "on" || formData.get("active") === "true";
+  const active =
+    formData.get("active") === "on" || formData.get("active") === "true";
   const start = String(formData.get("weekdayStart") ?? "09:00");
   const end = String(formData.get("weekdayEnd") ?? "18:00");
   const saturday = formData.get("saturday") === "on";
@@ -140,11 +162,12 @@ export async function updateStaff(formData: FormData) {
     },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(biz);
 }
 
 export async function deleteStaff(formData: FormData) {
   await requireAdmin();
+  const biz = bizFromForm(formData);
   const id = String(formData.get("id") ?? "");
   if (!id) throw new Error("Missing id");
 
@@ -153,21 +176,27 @@ export async function deleteStaff(formData: FormData) {
     data: { active: false },
   });
 
-  revalidatePath("/admin/services");
+  revalidateAdmin(biz);
 }
 
 export async function updateBookingStatus(formData: FormData) {
   await requireAdmin();
+  const biz = bizFromForm(formData);
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
-  if (!id || !["CONFIRMED", "CANCELLED", "COMPLETED", "PENDING"].includes(status)) {
+  if (
+    !id ||
+    !["CONFIRMED", "CANCELLED", "COMPLETED", "PENDING"].includes(status)
+  ) {
     throw new Error("Invalid booking status");
   }
 
   await prisma.booking.update({
     where: { id },
-    data: { status: status as "CONFIRMED" | "CANCELLED" | "COMPLETED" | "PENDING" },
+    data: {
+      status: status as "CONFIRMED" | "CANCELLED" | "COMPLETED" | "PENDING",
+    },
   });
 
-  revalidatePath("/admin");
+  revalidateAdmin(biz);
 }
